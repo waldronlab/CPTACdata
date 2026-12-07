@@ -1,0 +1,47 @@
+# Temporary: CPTACdata has no release branch until Bioconductor 3.25, and
+# bioccheck.yml deploys pkgdown only from RELEASE_*. Delete this file once
+# RELEASE_3_25 exists and ci.yml has enable_pkgdown: true.
+name: pkgdown (devel)
+
+on:
+  push:
+    branches: [ devel ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: bioconductor/bioconductor_docker:devel
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install package and pkgdown
+        shell: Rscript {0}
+        run: |
+          BiocManager::install(c("pkgdown", "remotes"), ask = FALSE, update = FALSE)
+          remotes::install_local(".", dependencies = TRUE, upgrade = "never",
+                                 repos = BiocManager::repositories())
+      - name: Build site
+        shell: Rscript {0}
+        run: pkgdown::build_site()
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
