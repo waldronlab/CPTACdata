@@ -6,9 +6,10 @@ name: Bioconductor CI
 
 on:
   push:
-    branches: [ devel, main, master, RELEASE_* ]
+    branches: [ devel, RELEASE_* ]
   pull_request:
-    branches: [ devel, main, master, RELEASE_* ]
+    branches: [ devel, RELEASE_* ]
+  workflow_dispatch:
 
 jobs:
   bioccheck:
