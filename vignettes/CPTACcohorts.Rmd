@@ -10,6 +10,33 @@ vignette: >
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+## Chunks with `eval = pdcUp` query the live PDC. They are skipped only when no
+## response arrives (offline, DNS, timeout or TLS failure). If the PDC answers,
+## they run, so HTTP and API errors still stop the build.
+pdcProblem <- tryCatch({
+    httr2::request(
+        getOption("CPTACdata.pdcURL", "https://pdc.cancer.gov/graphql")
+    ) |>
+        httr2::req_body_json(list(query = "{ __typename }")) |>
+        httr2::req_timeout(20) |>
+        httr2::req_retry(max_tries = 3L, retry_on_failure = TRUE) |>
+        httr2::req_error(is_error = function(response) FALSE) |>
+        httr2::req_perform()
+    NULL
+}, httr2_failure = function(e) {
+    reason <- if (is.null(e[["parent"]])) e else e[["parent"]]
+    conditionMessage(reason)
+})
+pdcUp <- is.null(pdcProblem)
+if (!pdcUp)
+    message("PDC not reachable; live chunks skipped: ", pdcProblem)
+```
+
+```{r pdc-notice, echo = FALSE, results = "asis", eval = !pdcUp}
+cat(
+    "> **Note:** the PDC could not be reached when this vignette was built,",
+    "so the code that queries it is shown without output.\n"
+)
 ```
 
 # Overview
@@ -83,7 +110,7 @@ options(CPTACdata.acceptDUA = TRUE)
 A dry run shows, for each study, whether it has a matrix and how many
 patients and aliquots it covers, without downloading any matrix:
 
-```{r cohort-dry-run}
+```{r cohort-dry-run, eval = pdcUp}
 getCPTAC("CPTAC CCRCC Discovery Study", dry_run = TRUE)
 ```
 
@@ -91,7 +118,7 @@ By default `getCPTAC()` downloads every study of the cohort that has a
 matrix. Use `experiments` to choose some of them. Here we download the
 proteome only:
 
-```{r get-cohort, message = FALSE}
+```{r get-cohort, message = FALSE, eval = pdcUp}
 ccrcc <- getCPTAC("CPTAC CCRCC Discovery Study", experiments = "Proteome")
 ccrcc
 ```
@@ -112,7 +139,7 @@ samples and NCI-7 cell lines, are dropped.
 
 The `colData` of each experiment describes its samples:
 
-```{r cohort-samples}
+```{r cohort-samples, eval = pdcUp}
 colData(ccrcc[["Proteome"]])
 table(ccrcc[["Proteome"]][["sample_type"]])
 ```
@@ -122,14 +149,14 @@ normal samples share one row of the `colData` of the
 `MultiAssayExperiment`. That `colData` holds the PDC clinical data, with
 values kept as the PDC reports them:
 
-```{r cohort-clinical}
+```{r cohort-clinical, eval = pdcUp}
 head(colData(ccrcc)[, c("gender", "primary_diagnosis", "tumor_grade")])
 ```
 
 Each experiment also records where its data came from, including the PDC
 study version and the time the matrix was downloaded:
 
-```{r cohort-metadata}
+```{r cohort-metadata, eval = pdcUp}
 S4Vectors::metadata(ccrcc[["Proteome"]])
 ```
 

@@ -10,6 +10,33 @@ vignette: >
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+## Chunks with `eval = pdcUp` query the live PDC. They are skipped only when no
+## response arrives (offline, DNS, timeout or TLS failure). If the PDC answers,
+## they run, so HTTP and API errors still stop the build.
+pdcProblem <- tryCatch({
+    httr2::request(
+        getOption("CPTACdata.pdcURL", "https://pdc.cancer.gov/graphql")
+    ) |>
+        httr2::req_body_json(list(query = "{ __typename }")) |>
+        httr2::req_timeout(20) |>
+        httr2::req_retry(max_tries = 3L, retry_on_failure = TRUE) |>
+        httr2::req_error(is_error = function(response) FALSE) |>
+        httr2::req_perform()
+    NULL
+}, httr2_failure = function(e) {
+    reason <- if (is.null(e[["parent"]])) e else e[["parent"]]
+    conditionMessage(reason)
+})
+pdcUp <- is.null(pdcProblem)
+if (!pdcUp)
+    message("PDC not reachable; live chunks skipped: ", pdcProblem)
+```
+
+```{r pdc-notice, echo = FALSE, results = "asis", eval = !pdcUp}
+cat(
+    "> **Note:** the PDC could not be reached when this vignette was built,",
+    "so the code that queries it is shown without output.\n"
+)
 ```
 
 # CPTACdata
@@ -113,14 +140,14 @@ document:
 options(CPTACdata.acceptDUA = TRUE)
 ```
 
-```{r fetch-tcga-mae, message = FALSE}
+```{r fetch-tcga-mae, message = FALSE, eval = pdcUp}
 mae <- curatedTCGAData("OV", "RPPAArray", version = "2.1.1", dry.run = FALSE)
 ```
 
 A dry run reports how many patients each PDC study shares with the object,
 downloading only sample metadata:
 
-```{r dry-run}
+```{r dry-run, eval = pdcUp}
 appendCPTAC(mae, dry_run = TRUE)
 ```
 
@@ -142,7 +169,7 @@ Then add the data. The project is detected from `colData`, and the
 **proteome is added by default**. Call `appendCPTAC()` again for other assay
 types:
 
-```{r append-experiments}
+```{r append-experiments, eval = pdcUp}
 mae <- appendCPTAC(mae)
 mae <- appendCPTAC(mae, fraction = "Phosphoproteome")
 mae
@@ -151,7 +178,7 @@ mae
 The new experiments have one column per TCGA sample, and the `sampleMap`
 links them to patients:
 
-```{r sample-map}
+```{r sample-map, eval = pdcUp}
 tail(sampleMap(mae))
 mae[["CPTAC_PNNL_Proteome"]]
 ```
@@ -166,7 +193,7 @@ The reference is set per study, so compare values across experiments with care.
 Each experiment also records where its data came from, in its metadata. This
 includes the PDC study version and the time the matrix was downloaded:
 
-```{r experiment-metadata}
+```{r experiment-metadata, eval = pdcUp}
 S4Vectors::metadata(mae[["CPTAC_PNNL_Proteome"]])
 ```
 

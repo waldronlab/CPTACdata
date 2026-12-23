@@ -1,0 +1,38 @@
+# Weekly test against the live Proteomic Data Commons (PDC). The vignettes skip
+# their live code when the PDC can't be reached; this job fails instead, so an
+# outage or an API change is noticed.
+name: PDC live test
+
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    container: bioconductor/bioconductor_docker:devel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install package
+        shell: Rscript {0}
+        run: |
+          BiocManager::install("remotes", ask = FALSE, update = FALSE)
+          remotes::install_local(".", dependencies = TRUE, upgrade = "never",
+                                 repos = BiocManager::repositories())
+      - name: Query the live PDC
+        env:
+          CPTACDATA_LIVE_TESTS: 'true'
+        shell: Rscript {0}
+        run: |
+          # Accepts https://proteomic.datacommons.cancer.gov/pdc/data-use-guidelines
+          options(CPTACdata.acceptDUA = TRUE)
+          results <- as.data.frame(testthat::test_local(
+              ".", filter = "live-pdc", load_package = "installed"
+          ))
+          # a skipped or missing test must not count as a pass
+          stopifnot(nrow(results) > 0L, !any(results[["skipped"]]))
