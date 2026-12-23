@@ -6,6 +6,7 @@ name: pkgdown (devel)
 on:
   push:
     branches: [ devel ]
+    paths: [ DESCRIPTION ]
   workflow_dispatch:
 
 permissions:
