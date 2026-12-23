@@ -10,11 +10,12 @@ vignette: >
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-## Chunks with `eval = pdcUp` query the live PDC. They are skipped only when no
-## response arrives (offline, DNS, timeout or TLS failure). If the PDC answers,
-## they run, so HTTP and API errors still stop the build.
+## Chunks with `eval = pdcUp` query the live PDC. They are skipped when no
+## response arrives (offline, DNS, timeout or TLS failure) or the server is down
+## (HTTP 5xx). Otherwise they run, so changes to the API still stop the build.
+## Keep this block the same in CPTACcohorts.Rmd.
 pdcProblem <- tryCatch({
-    httr2::request(
+    response <- httr2::request(
         getOption("CPTACdata.pdcURL", "https://pdc.cancer.gov/graphql")
     ) |>
         httr2::req_body_json(list(query = "{ __typename }")) |>
@@ -22,7 +23,8 @@ pdcProblem <- tryCatch({
         httr2::req_retry(max_tries = 3L, retry_on_failure = TRUE) |>
         httr2::req_error(is_error = function(response) FALSE) |>
         httr2::req_perform()
-    NULL
+    status <- httr2::resp_status(response)
+    if (status >= 500L) paste("HTTP", status)
 }, httr2_failure = function(e) {
     reason <- if (is.null(e[["parent"]])) e else e[["parent"]]
     conditionMessage(reason)
@@ -138,6 +140,12 @@ document:
 
 ```{r accept-pdc-dua}
 options(CPTACdata.acceptDUA = TRUE)
+```
+
+```{r pdc-gate, include = FALSE}
+## The next chunk uses ExperimentHub, not the PDC. It is skipped with the PDC
+## chunks so that the vignette also builds without internet access, and because
+## only those chunks use its result.
 ```
 
 ```{r fetch-tcga-mae, message = FALSE, eval = pdcUp}
